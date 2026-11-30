@@ -1,14 +1,16 @@
 # Overlay for the lt-mut-nonprod-scw cluster / nonprod-wiki namespace.
-# Upstream otterwiki image (no fork) behind an oauth2-proxy sidecar (Google SSO),
-# AUTH_METHOD=PROXY_HEADER.
+# otterwiki (Debian 13 image built by our CD) behind an oauth2-proxy sidecar
+# (Google SSO), AUTH_METHOD=PROXY_HEADER.
 # Usage: helm upgrade --install otter-wiki . --values ./values.yaml --values ./values-nonprod.yaml
 image:
-  repository: redimp/otterwiki
-  # Upstream release. Do not let Argo CD Image Updater override image.tag with
-  # the fork's nonprod-* tags.
-  tag: "2.28.0"
+  repository: rg.fr-par.scw.cloud/infra-mut-cr-scw/otterwiki
+  # The deployed tag is set by Argo CD Image Updater (image.tag Helm
+  # parameter on the Argo application, tags nonprod-*), which overrides this
+  # value. Kept as a fallback only: bump it along with the nonprod-* tags.
+  tag: nonprod-1.2.3
 
-imagePullSecrets: []
+imagePullSecrets:
+  - name: regcred
 
 ingress:
   enabled: false
