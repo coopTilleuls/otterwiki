@@ -1,0 +1,58 @@
+{{- if .Values.oauth2Proxy.enabled }}
+{{- $p := .Values.oauth2Proxy }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "otterwiki.fullname" . }}-oauth2-proxy
+  labels:
+    {{- include "otterwiki.labels" . | nindent 4 }}
+data:
+  # oauth2-proxy alpha config (v7.15)
+  oauth2-proxy.yaml: |
+    server:
+      bindAddress: 0.0.0.0:{{ $p.port }}
+    providers:
+      - id: google
+        provider: google
+        clientID: {{ required "oauth2Proxy.clientID is required" $p.clientID | quote }}
+        clientSecretFile: /etc/oauth2-proxy/client-secret
+        loginURLParameters:
+          - name: prompt
+            default: [select_account]
+    upstreamConfig:
+      upstreams:
+        - id: otterwiki
+          path: /
+          uri: http://127.0.0.1:{{ .Values.service.port }}
+          passHostHeader: true
+    # preserveRequestValue: false => headers sent by the client are overwritten.
+    # The Google session has no "name" claim and "user" is the numeric sub:
+    # the email is used as display name.
+    injectRequestHeaders:
+      - name: {{ .Values.config.AUTH_HEADERS_USERNAME | default "X-Otterwiki-Name" }}
+        preserveRequestValue: false
+        values:
+          - claimSource:
+              claim: email
+      - name: {{ .Values.config.AUTH_HEADERS_EMAIL | default "X-Otterwiki-Email" }}
+        preserveRequestValue: false
+        values:
+          - claimSource:
+              claim: email
+      - name: {{ .Values.config.AUTH_HEADERS_PERMISSIONS | default "X-Otterwiki-Permissions" }}
+        preserveRequestValue: false
+        values:
+          - claimSource:
+              claim: email
+              prefix: {{ printf "%s," $p.permissions | quote }}
+    # Flask-Login ignores the proxy headers as soon as a "remember_token"
+    # cookie is present (left by the former in-app OAuth2 login, valid one
+    # year): the user stays anonymous (302 to /-/login, then 403). Expire it
+    # on every response; preserveRequestValue keeps otterwiki's own cookies.
+    injectResponseHeaders:
+      - name: Set-Cookie
+        preserveRequestValue: true
+        values:
+          - secretSource:
+              value: "remember_token=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/"
+{{- end }}

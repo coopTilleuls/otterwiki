@@ -40,6 +40,10 @@ podLabelsAdditional: {}
 podSecurityContext: {}
   # fsGroup: 2000
 
+## Port the container listens on. Defaults to service.port if not set.
+## The default image listens on 80 and 8080, the -slim image only on 8080.
+podContainerPort: ""
+
 resources: {}
   # limits:
   #   cpu: 100m
@@ -124,3 +128,37 @@ httproute:
   # Supported are filters, matches, and timeouts. Appropriate backendRefs are added automatically
   # to each custom rule.
   # Leaving this on default creates a default rule allowing access to OtterWiki.
+
+## oauth2-proxy sidecar (Google SSO) in front of otterwiki, to be used with
+## config.AUTH_METHOD=PROXY_HEADER. When enabled, the Service and the
+## NetworkPolicy target the proxy port only: otterwiki trusts the
+## X-Otterwiki-* headers, it must never be reachable without the proxy.
+oauth2Proxy:
+  enabled: false
+  image:
+    repository: quay.io/oauth2-proxy/oauth2-proxy
+    tag: v7.15.6
+    pullPolicy: IfNotPresent
+  port: 4180
+  # -- Google OAuth client ID (not a secret; alpha config needs it literally)
+  clientID: ""
+  # -- Allowed email domain(s)
+  emailDomains: []
+  # -- Static permissions given to every authenticated user. The user's email
+  # is appended, so config.AUTH_ROLES_ADMIN can list admin emails. One single
+  # header line is required: the nginx in the otterwiki image only forwards one.
+  permissions: "READ,WRITE,UPLOAD"
+  # -- Secret holding the client secret and the cookie secret
+  secret:
+    name: external-secrets
+    clientSecretKey: OAUTH_CLIENT_SECRET
+    # 32 random bytes, base64url: openssl rand -base64 32 | tr -- '+/' '-_'
+    cookieSecretKey: OAUTH2_PROXY_COOKIE_SECRET
+  extraArgs: []
+  resources: {}
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    capabilities:
+      drop: [ALL]

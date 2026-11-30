@@ -64,6 +64,7 @@ app.config.update(
     MINIFY_HTML=True,
     SIDEBAR_MENUTREE_MODE="SORTED",
     SIDEBAR_MENUTREE_IGNORE_CASE=False,
+    PAGE_INDEX_NATURAL_SORT=False,
     SIDEBAR_MENUTREE_MAXDEPTH="",
     SIDEBAR_MENUTREE_FOCUS="SUBTREE",  # OFF
     SIDEBAR_CUSTOM_MENU="",
@@ -88,6 +89,7 @@ app.config.update(
     HTML_EXTRA_BODY="",
     LOG_LEVEL_WERKZEUG="INFO",
     TREAT_UNDERSCORE_AS_SPACE_FOR_TITLES=False,
+    TREAT_HYPHEN_AS_SPACE_FOR_TITLES=False,
     HOME_PAGE="",
     RENDERER_HTML_ALLOWLIST="",
     ADMIN_USER_EMAIL="",
@@ -254,6 +256,7 @@ def update_app_config():
                 "NOTIFY_USER_ON_APPROVAL",
                 "RETAIN_PAGE_NAME_CASE",
                 "SIDEBAR_MENUTREE_IGNORE_CASE",
+                "PAGE_INDEX_NATURAL_SORT",
                 "GIT_WEB_SERVER",
                 "GIT_REMOTE_PUSH_ENABLED",
                 "GIT_REMOTE_PULL_ENABLED",
@@ -261,6 +264,7 @@ def update_app_config():
                 "HIDE_LOGO",
                 "OPEN_LINKS_IN_NEW_TAB",
                 "TREAT_UNDERSCORE_AS_SPACE_FOR_TITLES",
+                "TREAT_HYPHEN_AS_SPACE_FOR_TITLES",
             ] or item.name.upper().startswith("SIDEBAR_SHORTCUT_"):
                 item.value = item.value.lower() in ["true", "yes"]
             if item.name.upper() in ["MAIL_PORT"]:
@@ -477,8 +481,6 @@ otterwiki.repomgmt.initialize_repo_management(
 # contains application routes,
 # using side-effect of import executing the file to get
 import otterwiki.views  # pyright: ignore
-if app.config.get("AUTH_METHOD") == "OAUTH2":
-    import otterwiki.oauth2
 
 # register CLI commands
 import otterwiki.cli  # pyright: ignore

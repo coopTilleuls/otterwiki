@@ -29,6 +29,7 @@ from otterwiki.util import (
     ttl_lru_cache,
     sha256sum,
     get_header,
+    sanitize_dotted_pagepath,
 )
 from otterwiki.models import Cache
 
@@ -164,7 +165,7 @@ def auto_url(filename, revision=None, _external=False):
             get_pagename(filename, full=True),
             url_for(
                 "view",
-                path=get_pagename(filename, full=True),
+                path=get_pagepath_for_url(filename),
                 revision=revision,
                 _external=_external,
             ),
@@ -199,6 +200,31 @@ def get_filename(pagepath):
         return "{}.md".format(p)
 
     return p
+
+
+def resolve_dotted_pagepath(pagepath):
+    '''Return the pagepath, including the .md suffix, if pagepath ends with
+    .md and names an existing file with dots in its name. Else None.
+
+    This allows to reach e.g. docs/version1.2.md via /docs/version1.2.md,
+    while /docs/version1.2 still resolves to docs/version12.md.
+    '''
+    dotted = sanitize_dotted_pagepath(pagepath)
+    if dotted is None or not storage.exists(get_filename(dotted)):
+        return None
+    return dotted
+
+
+def get_pagepath_for_url(filename, header=None):
+    '''Return the path used in the URL of the page stored in filename.
+
+    Files with dots in the name can only be reached with the .md suffix,
+    see resolve_dotted_pagepath().
+    '''
+    pagepath = get_pagename(filename, full=True, header=header)
+    if sanitize_dotted_pagepath(filename) == filename:
+        return pagepath + ".md"
+    return pagepath
 
 
 def get_attachment_directoryname(filename):
@@ -247,18 +273,36 @@ def get_pagename_for_title(
 ):
     '''this will derive the page name for display purposes (titles, breadcrumbs, etc.) with underscore replacement'''
     pagename = get_pagename(filepath, full=full, header=header)
+    parts = pagename.split("/")
 
+    # The first header wins: if it names the page, it is used as the title
+    # exactly as written, e.g. "# No clue watson" for no_clue-watson.md.
+    basename = split_path(filepath.rstrip("/"))[-1]
+    if basename.endswith(".md"):
+        basename = basename[:-3]
+    header_wins = header is not None and title_key(header) == title_key(
+        basename
+    )
+
+    replace = ""
     if app.config.get("TREAT_UNDERSCORE_AS_SPACE_FOR_TITLES", False):
-        if full:
-            # replace underscores in each path component
-            parts = pagename.split("/")
-            parts = [part.replace("_", " ") for part in parts]
-            return "/".join(parts)
-        else:
-            # replace underscores in the single component
-            return pagename.replace("_", " ")
+        replace += "_"
+    if app.config.get("TREAT_HYPHEN_AS_SPACE_FOR_TITLES", False):
+        replace += "-"
+    for i, part in enumerate(parts):
+        if header_wins and header is not None and i == len(parts) - 1:
+            parts[i] = header.strip()
+            continue
+        for c in replace:
+            part = part.replace(c, " ")
+        parts[i] = part
+    return "/".join(parts)
 
-    return pagename
+
+def title_key(name: str) -> str:
+    '''Return a key to compare a page header with a filename: lowercase,
+    with every run of hyphens, underscores and whitespace as one space.'''
+    return re.sub(r"[-_\s]+", " ", name).strip().lower()
 
 
 def get_pagename_prefixes(filter=[]):

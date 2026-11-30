@@ -18,6 +18,9 @@ spec:
       annotations:
         checksum/configmap: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- if .Values.oauth2Proxy.enabled }}
+        checksum/oauth2-proxy: {{ include (print $.Template.BasePath "/oauth2-proxy-configmap.yaml") . | sha256sum }}
+        {{- end }}
       {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -59,7 +62,7 @@ spec:
           {{- end }}
           ports:
             - name: http
-              containerPort: {{ .Values.service.port }}
+              containerPort: {{ .Values.podContainerPort | default .Values.service.port }}
               protocol: TCP
           startupProbe:
             httpGet:
@@ -87,7 +90,65 @@ spec:
             subPath: {{ .Values.persistence.subPath }}
             {{- end }}
           {{- end }}
+        {{- if .Values.oauth2Proxy.enabled }}
+        {{- $p := .Values.oauth2Proxy }}
+        - name: oauth2-proxy
+          image: "{{ $p.image.repository }}:{{ $p.image.tag }}"
+          imagePullPolicy: {{ $p.image.pullPolicy }}
+          args:
+            - --alpha-config=/etc/oauth2-proxy/oauth2-proxy.yaml
+            - --redirect-url=https://{{ .Values.route.host }}/oauth2/callback
+            - --reverse-proxy
+            {{- range $p.emailDomains }}
+            - --email-domain={{ . }}
+            {{- end }}
+            {{- range $p.extraArgs }}
+            - {{ . }}
+            {{- end }}
+          env:
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $p.secret.name }}
+                  key: {{ $p.secret.cookieSecretKey }}
+          ports:
+            - name: proxy
+              containerPort: {{ $p.port }}
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: proxy
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: proxy
+          securityContext:
+            {{- toYaml $p.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml $p.resources | nindent 12 }}
+          volumeMounts:
+            - name: oauth2-proxy-config
+              mountPath: /etc/oauth2-proxy/oauth2-proxy.yaml
+              subPath: oauth2-proxy.yaml
+              readOnly: true
+            - name: oauth2-proxy-secret
+              mountPath: /etc/oauth2-proxy/client-secret
+              subPath: client-secret
+              readOnly: true
+        {{- end }}
       volumes:
+      {{- if .Values.oauth2Proxy.enabled }}
+      - name: oauth2-proxy-config
+        configMap:
+          name: {{ include "otterwiki.fullname" . }}-oauth2-proxy
+      - name: oauth2-proxy-secret
+        secret:
+          secretName: {{ .Values.oauth2Proxy.secret.name }}
+          items:
+            - key: {{ .Values.oauth2Proxy.secret.clientSecretKey }}
+              path: client-secret
+      {{- end }}
       - name: data
       {{- if .Values.persistence.enabled }}
         persistentVolumeClaim:

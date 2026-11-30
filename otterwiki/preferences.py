@@ -181,6 +181,7 @@ def handle_sidebar_preferences(form):
     )
     for checkbox in [
         "sidebar_menutree_ignore_case",
+        "page_index_natural_sort",
     ]:
         _update_preference(checkbox.upper(), form.get(checkbox, "False"))
     # commit changes to the database
@@ -258,6 +259,7 @@ def handle_content_and_editing(form):
     for checkbox in [
         "retain_page_name_case",
         "treat_underscore_as_space_for_titles",
+        "treat_hyphen_as_space_for_titles",
     ]:
         _update_preference(checkbox.upper(), form.get(checkbox, "False"))
     # commit changes to the database

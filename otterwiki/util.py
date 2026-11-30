@@ -21,23 +21,13 @@ from unidiff import PatchSet
 # the cursor magic word which is ignored by the rendering
 cursormagicword = "CuRsoRm4g1cW0Rd"
 
+# Regular expressions used for natural sorting.
+_NATURAL_SORT_WHITESPACE = re.compile(r"\s+")
+_NATURAL_SORT_DIGITS = re.compile(r"(\d+)")
 
-def sanitize_next_url(next_url, default="/"):
-    """Validate a redirect target from a 'next' query/form parameter.
-
-    Only local, single-slash relative paths are allowed to prevent
-    open-redirect attacks (protocol-relative "//evil.com", absolute
-    "http://evil.com" and backslash variants "/\\evil.com" that browsers
-    normalise to "//evil.com" are all rejected).
-    """
-    if not next_url:
-        return default
-    # strip control characters that browsers may ignore but that can be
-    # used to bypass open-redirect checks (e.g. /\t//evil.com)
-    next_url = re.sub(r"[\t\n\r]", "", next_url)
-    if not next_url.startswith('/') or next_url[1:2] in ('/', '\\'):
-        return default
-    return next_url
+# The key types returned by natural_sort_key() and natural_path_key().
+NaturalSortKey = Tuple[Tuple[int | Tuple[int, str], ...], str]
+NaturalPathKey = Tuple[NaturalSortKey, ...]
 
 
 def ttl_lru_cache(ttl: int = 60, maxsize: int = 128):
@@ -105,7 +95,9 @@ def clean_slashes(value):
     return value
 
 
-def sanitize_pagename(value, allow_unicode=True, handle_md=False):
+def sanitize_pagename(
+    value, allow_unicode=True, handle_md=False, keep_dots=False
+):
     value = str(value)
     if allow_unicode:
         value = unicodedata.normalize("NFKC", value)
@@ -118,7 +110,10 @@ def sanitize_pagename(value, allow_unicode=True, handle_md=False):
     if handle_md:
         value = re.sub(r"\.md$", "", value)
     # remove slashes, question marks ...
-    value = re.sub(r"[?|$|.|!|#|\\]", r"", value)
+    if keep_dots:
+        value = re.sub(r"[?|$!#\\]", r"", value)
+    else:
+        value = re.sub(r"[?|$|.|!|#|\\]", r"", value)
 
     # remove leading -/
     value = value.lstrip("-/")
@@ -128,6 +123,23 @@ def sanitize_pagename(value, allow_unicode=True, handle_md=False):
     # remove trailing slash and double slashes
     value = clean_slashes(value)
 
+    return value
+
+
+def sanitize_dotted_pagepath(value):
+    """Sanitize a pagepath that ends with .md, but keep the dots.
+
+    This is used to reach files with dots in the name, that were added
+    via git, e.g. docs/version1.2.md. Returns None if the result does not
+    end with .md, if the name without .md has no dot (the plain pagepath
+    reaches such a file), or if a path segment starts with a dot (e.g. .,
+    .. or .git).
+    """
+    value = sanitize_pagename(value, keep_dots=True)
+    if not value.endswith(".md") or "." not in value[:-3]:
+        return None
+    if any(part.startswith(".") for part in value.split("/")):
+        return None
     return value
 
 
@@ -161,6 +173,42 @@ def split_path(path: str) -> List[str]:
     if head == os.path.dirname(head):
         return [tail]
     return split_path(head) + [tail]
+
+
+def natural_sort_key(s: str) -> NaturalSortKey:
+    """The key for a case insensitive alphanumeric natural sort.
+
+    Runs of digits are compared as integers, runs of whitespace count as
+    a single space and '_' is treated the same as '.'.
+    A '.' joining two numbers sorts after anything else that can follow a
+    number, so "Stage 8: Text" sorts before "Stage 8.5" and "Stage 8_5".
+    The original string is used as tie-breaker so the order remains deterministic.
+    """
+    normalized = _NATURAL_SORT_WHITESPACE.sub(" ", s.casefold()).replace(
+        "_", "."
+    )
+    parts: list[str] = _NATURAL_SORT_DIGITS.split(normalized)
+    # re.split with a capturing group puts the text at even and the digits
+    # at odd indexes, so ints and (rank, text) tuples always line up.
+    last = len(parts) - 1
+    chunks = tuple(
+        (
+            int(chunk)
+            if i % 2
+            else (1 if chunk == "." and 0 < i < last else 0, chunk)
+        )
+        for i, chunk in enumerate(parts)
+    )
+    return (chunks, s)
+
+
+def natural_path_key(path: str) -> NaturalPathKey:
+    """The key for sorting file paths naturally, component by component.
+
+    A trailing ".md" is ignored, so a page sorts directly before its subpages.
+    """
+    path = path[:-3] if path.endswith(".md") else path
+    return tuple(natural_sort_key(part) for part in split_path(path))
 
 
 def titleSs(s):

@@ -24,6 +24,7 @@ from otterwiki.helper import (
     get_ftoc,
     get_pagename,
     get_pagename_for_title,
+    get_pagepath_for_url,
     upsert_pagecrumbs,
 )
 from otterwiki.server import app, storage
@@ -31,6 +32,7 @@ from otterwiki.sidebar import SidebarMenu, SidebarPageIndex
 from otterwiki.util import (
     get_page_directoryname,
     join_path,
+    natural_path_key,
     split_path,
 )
 
@@ -90,6 +92,8 @@ class PageIndex:
         t_start = timer()
         # filter .md files
         md_files = [f for f in files if f.endswith(".md")]
+        if app.config["PAGE_INDEX_NATURAL_SORT"]:
+            md_files.sort(key=natural_path_key)
         for fn in md_files:
             f = os.path.join(self.path or "", fn)
             page_depth = len(split_path(f)) - 1
@@ -130,6 +134,7 @@ class PageIndex:
                 f,
                 full=False,
             )
+            first_header = None
             ftoc = get_ftoc(f)
 
             # add headers to page toc
@@ -137,6 +142,7 @@ class PageIndex:
             for i, header in enumerate(ftoc):
                 if i == 0 and len(pagetoc) == 0:
                     # overwrite pagename with the first header found on the page as hint for upper/lower casing
+                    first_header = header[3]
                     pagename = get_pagename(
                         f,
                         full=False,
@@ -149,9 +155,8 @@ class PageIndex:
                             header[3],  # title without formatting
                             url_for(
                                 "view",
-                                path=get_pagename(
+                                path=get_pagepath_for_url(
                                     f,
-                                    full=True,
                                     header=pagename,
                                 ),
                                 _anchor=header[4],
@@ -162,7 +167,7 @@ class PageIndex:
             displayname = get_pagename_for_title(
                 f,
                 full=display_page_path,
-                header=pagename,
+                header=first_header,
             )
             if self.path is not None and display_page_path:
                 if displayname.lower().startswith(self.path.lower()):
@@ -179,7 +184,7 @@ class PageIndex:
                     title=displayname,
                     url=url_for(
                         "view",
-                        path=get_pagename(f, full=True, header=pagename),
+                        path=get_pagepath_for_url(f, header=pagename),
                     ),
                     toc=pagetoc,
                     has_children=has_children,

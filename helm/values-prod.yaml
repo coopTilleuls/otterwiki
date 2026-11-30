@@ -28,17 +28,26 @@ envFromSecret:
 route:
   host: wiki-sre.les-tilleuls.solutions
 
+oauth2Proxy:
+  enabled: true
+  # Google OAuth client: add https://wiki-sre.les-tilleuls.solutions/oauth2/callback
+  # to its authorized redirect URIs
+  clientID: 967742788893-08vr9uumr2698jrddg6lajku7r0vhqbe.apps.googleusercontent.com
+  emailDomains:
+    - les-tilleuls.coop
+  # the secret external-secrets must provide OAUTH_CLIENT_SECRET and
+  # OAUTH2_PROXY_COOKIE_SECRET (cf. values.yaml)
+
 config:
   SITE_NAME: wiki-sre
-  AUTH_METHOD: OAUTH2
-  DISABLE_REGISTRATION: "true"
-  GOOGLE_AUTH_DOMAIN: les-tilleuls.coop
+  AUTH_METHOD: PROXY_HEADER
+  AUTH_HEADERS_USERNAME: X-Otterwiki-Name
+  AUTH_HEADERS_EMAIL: X-Otterwiki-Email
+  AUTH_HEADERS_PERMISSIONS: X-Otterwiki-Permissions
+  AUTH_ROLES_ADMIN: "julien@les-tilleuls.coop,thomas.samson@les-tilleuls.coop,slim@les-tilleuls.coop,benoit@les-tilleuls.coop"
   MAIL_DEFAULT_SENDER: no-reply@example.com
   MAIL_PORT: "465"
   MAIL_SERVER: smtp.server.tld
   MAIL_USE_SSL: "true"
   MAIL_USERNAME: otterwiki@example.com
-  ATTACHMENT_ACCESS: APPROVED
-  READ_ACCESS: REGISTERED
-  WRITE_ACCESS: REGISTERED
   COMMIT_MESSAGE: OPTIONAL

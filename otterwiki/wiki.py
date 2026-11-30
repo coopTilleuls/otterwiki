@@ -30,7 +30,7 @@ from werkzeug.utils import secure_filename
 from feedgen.feed import FeedGenerator
 from bs4 import BeautifulSoup
 
-from otterwiki.auth import current_user, has_permission, login_manager
+from otterwiki.auth import current_user, has_permission
 from otterwiki.gitstorage import (
     StorageError,
     StorageNotFound,
@@ -46,7 +46,9 @@ from otterwiki.helper import (
     get_pagename,
     get_pagename_for_title,
     get_pagename_prefixes,
+    get_pagepath_for_url,
     patchset2urlmap,
+    resolve_dotted_pagepath,
     toast,
     update_ftoc_cache,
     upsert_pagecrumbs,
@@ -259,7 +261,7 @@ class Changelog:
         url_map = patchset2urlmap(patchset, revision)
         if len(url_map) == 1:
             filename = list(url_map.keys())[0]
-            pagepath = get_pagepath(get_pagename(filename, full=True))
+            pagepath = get_pagepath_for_url(filename)
 
         menutree = SidebarPageIndex(pagepath)
 
@@ -375,7 +377,11 @@ class Page:
     ):
 
         if pagepath is not None:
-            self.pagepath = sanitize_pagename(pagepath, handle_md=True)
+            # a pagepath ending with .md can reach an existing file with
+            # dots in its name, see #612
+            self.pagepath = resolve_dotted_pagepath(
+                pagepath
+            ) or sanitize_pagename(pagepath, handle_md=True)
             self.pagename = get_pagename(pagepath)
         elif pagename is not None:
             self.pagename = sanitize_pagename(pagename, handle_md=True)
@@ -560,9 +566,7 @@ class Page:
                 toast(
                     "You lack the permissions to access this wiki. Please login."
                 )
-            return redirect(
-                url_for(login_manager.login_view, next=request.full_path)
-            )
+            return redirect(url_for("login", next=request.full_path))
         # handle case that page doesn't exists
         self.exists_or_404()
 
@@ -614,7 +618,7 @@ class Page:
         if len(toc) > 0:
             # use first headline to overwrite pagename
             self.pagename = get_pagename_for_title(
-                self.pagename,
+                self.pagepath,
                 full=False,
                 header=toc[0][3],
             )
@@ -725,7 +729,7 @@ class Page:
         if len(toc) > 0:
             # use first headline to overwrite pagename
             self.pagename = get_pagename_for_title(
-                self.pagename,
+                self.pagepath,
                 full=False,
                 header=toc[0][3],
             )
@@ -1290,7 +1294,7 @@ class Page:
         # value Page.save() passes.
         for filename, content in pages_updated.items():
             plugin_manager.hook.page_saved(
-                pagepath=get_pagename(filename, full=True),
+                pagepath=get_pagepath_for_url(filename),
                 content=content,
                 author=author,
                 message=message,
@@ -2027,10 +2031,13 @@ class Search:
 
         t_start = timer()
         for fn in md_files:
+            # stop after a timeout, so that the timeouts do not add up
+            if _regex_timed_out:
+                break
             # check if pagename matches
             try:
                 mi = self.rei.search(get_pagename(fn), timeout=_REGEX_TIMEOUT)
-            except regex.TimeoutError:
+            except TimeoutError:
                 app.logger.warning(f"Search regex timed out on pagename: {fn}")
                 _regex_timed_out = True
                 mi = None
@@ -2051,10 +2058,10 @@ class Search:
             for i, line in enumerate(haystack.splitlines()):
                 try:
                     m = self.re.search(line, timeout=_REGEX_TIMEOUT)
-                except regex.TimeoutError:
+                except TimeoutError:
                     app.logger.warning(f"Search regex timed out on file: {fn}")
                     _regex_timed_out = True
-                    m = None
+                    break
                 if m:
                     if fn not in fn_result:
                         fn_result[fn] = [False]
@@ -2089,7 +2096,7 @@ class Search:
                         n += len(
                             self.rei.findall(line, timeout=_REGEX_TIMEOUT)
                         )
-                    except regex.TimeoutError:
+                    except TimeoutError:
                         app.logger.warning(
                             "Search regex timed out on findall (rei)"
                         )
@@ -2097,7 +2104,7 @@ class Search:
                 else:
                     try:
                         n += len(self.re.findall(line, timeout=_REGEX_TIMEOUT))
-                    except regex.TimeoutError:
+                    except TimeoutError:
                         app.logger.warning(
                             "Search regex timed out on findall (re)"
                         )
@@ -2106,7 +2113,7 @@ class Search:
                 fnmatch,
                 n,
                 fn,
-                get_pagename(fn, full=True),
+                get_pagepath_for_url(fn),
                 # key[4] is rendered with |safe, so escape the pagename
                 str(html_escape(get_pagename(fn, full=True))),
             ]
@@ -2120,7 +2127,7 @@ class Search:
                         cast(str, key[4]),
                         timeout=_REGEX_TIMEOUT,
                     )
-                except regex.TimeoutError:
+                except TimeoutError:
                     app.logger.warning("Search regex timed out on rei.sub")
                     _regex_timed_out = True
             front, end = [], []
@@ -2152,7 +2159,7 @@ class Search:
                             l,
                             timeout=_REGEX_TIMEOUT,
                         )
-                    except regex.TimeoutError:
+                    except TimeoutError:
                         app.logger.warning("Search regex timed out on re.sub")
                         _regex_timed_out = True
                         summary[i] = l
@@ -2318,13 +2325,15 @@ class AutoRoute:
         else:
             self.pagepath = ""
 
-        # glue together storage path
+        # glue together storage path, the attachment directory of a page
+        # reached via the .md suffix has no .md suffix, see #612
+        directory = self.pagepath
+        if directory.endswith(".md"):
+            directory = directory[:-3]
         if app.config["RETAIN_PAGE_NAME_CASE"]:
-            self.storage_path = join_path([self.pagepath, self.filename])
+            self.storage_path = join_path([directory, self.filename])
         else:
-            self.storage_path = join_path(
-                [self.pagepath.lower(), self.filename]
-            )
+            self.storage_path = join_path([directory.lower(), self.filename])
 
     def __repr__(self):
         return f"<AutoRoute path: {self.path} pagepath: {self.pagepath}, storagepath: {self.storage_path} {storage.exists(self.storage_path)}, filename: {self.filename}>"
