@@ -30,7 +30,7 @@ from werkzeug.utils import secure_filename
 from feedgen.feed import FeedGenerator
 from bs4 import BeautifulSoup
 
-from otterwiki.auth import current_user, has_permission, login_manager
+from otterwiki.auth import current_user, has_permission
 from otterwiki.gitstorage import (
     StorageError,
     StorageNotFound,
@@ -560,9 +560,7 @@ class Page:
                 toast(
                     "You lack the permissions to access this wiki. Please login."
                 )
-            return redirect(
-                url_for(login_manager.login_view, next=request.full_path)
-            )
+            return redirect(url_for("login", next=request.full_path))
         # handle case that page doesn't exists
         self.exists_or_404()
 

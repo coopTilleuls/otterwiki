@@ -5,7 +5,6 @@ import hmac
 import re
 from datetime import datetime
 from uuid import uuid4
-import os
 
 import flask_login
 from flask import (
@@ -35,7 +34,7 @@ from otterwiki.helper import (
 from otterwiki.models import User as UserModel
 from otterwiki.server import app, db
 from otterwiki.util import is_valid_email, is_valid_name
-from otterwiki.util import random_password, empty, sanitize_next_url
+from otterwiki.util import random_password, empty
 
 
 def check_password_hash_backport(pwhash, password):
@@ -61,10 +60,8 @@ def check_password_hash_backport(pwhash, password):
 
 
 class SimpleAuth:
-    class SimpleAuthUser(UserMixin, UserModel):
+    class User(UserMixin, UserModel):
         pass
-
-    User = SimpleAuthUser
 
     def user_loader(self, id):
         return self.User.query.filter_by(id=int(id)).first()
@@ -169,10 +166,24 @@ class SimpleAuth:
                 return redirect(url_for("login"))
             # login
             login_user(user, remember=remember is not None)
-            # only allow redirects to a local path; keep next_page relative so
-            # the redirect targets the host the request was made to, even
-            # behind a reverse proxy or on a non-standard port.
-            next_page = sanitize_next_url(next_page, default=url_for("index"))
+            # set next_page
+            if next_page:
+                # strip control characters that browsers may ignore but that
+                # can be used to bypass open-redirect checks (e.g. /\t//evil.com)
+                next_page = re.sub(r"[\t\n\r]", "", next_page)
+            # only allow redirects to a local path; reject anything that is not
+            # a single-slash relative path to prevent open redirects. keep
+            # next_page relative so the redirect targets the host the request
+            # was made to, even behind a reverse proxy or on a non-standard
+            # port. reject protocol-relative ("//evil.com") and absolute
+            # ("http://evil.com") urls, as well as backslash variants
+            # ("/\evil.com") that browsers normalise to "//evil.com"
+            if (
+                not next_page
+                or not next_page.startswith('/')
+                or next_page[1:2] in ('/', '\\')
+            ):
+                next_page = url_for("index")
             # check if the users password_hash is going to be deprecated
             if user.password_hash.startswith("sha256$"):
                 app.logger.warning(
@@ -742,122 +753,6 @@ class ProxyHeaderAuth:
             return False
         return permission.upper() in user.permissions
 
-class OAuth2:
-
-    class OAuth2User(UserMixin, UserModel):
-        pass
-
-    User = OAuth2User
-
-    # Authentication is delegated to Google: every password based flow
-    # (form login, lost password, email confirmation, registration) is
-    # unsupported. The views still route to these methods, so instead of
-    # crashing with an AttributeError/TypeError (500) send the user to
-    # the SSO.
-    def _redirect_to_sso(self, *args, **kwargs):
-        return redirect(url_for("oauth2_login"))
-
-    handle_login = _redirect_to_sso
-    lost_password_form = _redirect_to_sso
-    handle_recover_password = _redirect_to_sso
-    handle_recover_password_token = _redirect_to_sso
-    handle_request_confirmation = _redirect_to_sso
-    handle_confirmation = _redirect_to_sso
-    register_form = _redirect_to_sso
-    handle_register = _redirect_to_sso
-
-    def check_credentials(self, email, password):
-        # no passwords: never authenticate via basic auth (git http)
-        return None
-
-    def handle_oauth2_login(self, id, name, email, profile_pic):
-        if len(self.User.query.all()) < 1:
-            is_admin = True
-
-        else:
-            is_admin = False
-
-        # create user object
-        user = self.User(
-            name=name,
-            email=email,
-            first_seen=datetime.now(),
-            last_seen=datetime.now(),
-            is_admin=is_admin,
-            allow_read=True,  # All users connected by OAuh2  can Read, Write and Upload
-            allow_write=True,
-            allow_upload=True
-        )
-        # Doesn't exist? Add it to the database.
-        if not self.User.query.filter_by(email=email).first():
-            # add to database
-            db.session.add(user)
-            db.session.commit()
-            # log user creation
-            app.logger.info(
-                "auth: New user registered: {} <{}>".format(name, email)
-            )
-        db_user = self.User.query.filter_by(email=email).first()
-        login_user(db_user, remember=True)
-        return db_user
-
-    # called on every page load
-    def user_loader(self, id):
-        return self.User.query.filter_by(id=id).first()
-
-    def get_current_user(self, id):
-        return self.User.query.filter_by(id=id).first()
-
-    def handle_logout(self):
-        logout_user()
-        toast("You logged out successfully.")
-        return redirect(url_for("oauth2_login"))
-
-    def get_author(self):
-        if not current_user.is_authenticated:
-            return ("Anonymous", "")
-        return (current_user.name, current_user.email)
-
-    # Many upstream views (history, blame, search, changelog, ...) send
-    # anonymous users to url_for("login") instead of the login_view: forward
-    # them to the SSO, keeping `next` so they land back where they were.
-    def login_form(self, *args, **kwargs):
-        if not current_user.is_authenticated:
-            next_url = request.args.get("next")
-            if next_url:
-                return redirect(url_for("oauth2_login", next=next_url))
-            return redirect(url_for("oauth2_login"))
-        if self.has_permission('READ', current_user):
-            return redirect(url_for("index"))
-        return abort(403)
-
-    def settings_form(self):
-        return render_template(
-            "settings.html",
-            title="Settings",
-            user_list=None,  # no users are stored in the database anyways
-        )
-
-    def get_all_user(self):
-        return self.User.query.order_by(self.User.email).all()
-
-    def has_permission(self, permission, user):
-        if user == False:
-            return False  # Only logged-in users can access the wiki
-        if user.is_authenticated:
-            if user.is_admin:
-                return True
-            if permission.upper() == "READ" and user.allow_read:
-                return True
-            if permission.upper() == "WRITE" and user.allow_write:
-                return True
-            if permission.upper() == "UPLOAD" and user.allow_upload:
-                return True
-            return True
-        return False
-
-    def supported_features(self):
-        return {'passwords': False, 'editing': True, 'logout': True}
 
 class OtterWikiAnonymousUser(flask_login.AnonymousUserMixin):
     def anonymous_uid(self):
@@ -872,10 +767,7 @@ class OtterWikiAnonymousUser(flask_login.AnonymousUserMixin):
 # create login manager
 login_manager = LoginManager()
 login_manager.init_app(app)
-if app.config.get("AUTH_METHOD") == "OAUTH2":
-    login_manager.login_view = "oauth2_login"  # pyright: ignore
-else:
-    login_manager.login_view = "login"  # pyright: ignore
+login_manager.login_view = "login"  # pyright: ignore
 login_manager.anonymous_user = OtterWikiAnonymousUser
 
 # create auth_manager
@@ -891,8 +783,6 @@ elif app.config.get("AUTH_METHOD") == "PROXY_HEADER":
         upload_roles=app.config.get("AUTH_ROLES_UPLOAD"),
         admin_roles=app.config.get("AUTH_ROLES_ADMIN"),
     )
-elif app.config.get("AUTH_METHOD") == "OAUTH2":
-    auth_manager = OAuth2()
 else:
     raise RuntimeError(
         "Unknown AUTH_METHOD '{}'".format(app.config.get("AUTH_METHOD"))
@@ -999,6 +889,7 @@ def check_credentials(email, password):
 #
 def has_permission(permission, user=current_user):
     return auth_manager.has_permission(permission, user)
+
 
 app.jinja_env.globals.update(has_permission=has_permission)
 

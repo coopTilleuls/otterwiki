@@ -477,8 +477,6 @@ otterwiki.repomgmt.initialize_repo_management(
 # contains application routes,
 # using side-effect of import executing the file to get
 import otterwiki.views  # pyright: ignore
-if app.config.get("AUTH_METHOD") == "OAUTH2":
-    import otterwiki.oauth2
 
 # register CLI commands
 import otterwiki.cli  # pyright: ignore
