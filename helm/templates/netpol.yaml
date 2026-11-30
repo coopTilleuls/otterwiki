@@ -1,4 +1,4 @@
-# Allow ingress from Traefik and the egress otterwiki needs (Google OAuth2, SMTP, DNS).
+# Allow ingress from Traefik and the egress otterwiki needs (Google OAuth2 / oauth2-proxy, SMTP, DNS).
 # The namespace-wide default-deny + ACME HTTP01 challenge allow-rule are provisioned by the
 # Kyverno ClusterPolicy `add-networkpolicy` (coopTilleuls/fluxcd), triggered by the
 # `les-tilleuls.coop/network-policy-default-deny` label Terraform sets on this namespace.
@@ -19,14 +19,16 @@ spec:
         matchLabels:
           service: ingress
     ports:
+    # with oauth2-proxy, only the proxy port is reachable: otterwiki trusts the
+    # X-Otterwiki-* headers and must never be reached directly
     - protocol: TCP
-      port: {{ .Values.service.port }}
+      port: {{ if .Values.oauth2Proxy.enabled }}{{ .Values.oauth2Proxy.port }}{{ else }}{{ .Values.service.port }}{{ end }}
   egress:
   - to:
     - ipBlock:
         cidr: 0.0.0.0/0
     ports:
-    # Vers Google OAuth2 (AUTH_METHOD: OAUTH2)
+    # Vers Google OAuth2 (oauth2-proxy ou AUTH_METHOD: OAUTH2)
     - protocol: TCP
       port: 443
     # Vers SMTP (notifications par mail)
