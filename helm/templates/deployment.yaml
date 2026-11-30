@@ -62,7 +62,7 @@ spec:
           {{- end }}
           ports:
             - name: http
-              containerPort: {{ .Values.service.port }}
+              containerPort: {{ .Values.podContainerPort | default .Values.service.port }}
               protocol: TCP
           startupProbe:
             httpGet:
