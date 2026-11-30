@@ -28,7 +28,7 @@ spec:
     - ipBlock:
         cidr: 0.0.0.0/0
     ports:
-    # Vers Google OAuth2 (oauth2-proxy ou AUTH_METHOD: OAUTH2)
+    # Vers Google OAuth2 (oauth2-proxy)
     - protocol: TCP
       port: 443
     # Vers SMTP (notifications par mail)

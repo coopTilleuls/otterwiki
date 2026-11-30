@@ -20,7 +20,7 @@ docker-compose.override.yml
 .tox
 .idea
 otterwiki*.tgz
-# files for OIDC dev
+# local dev files
 Dockerfile-lt
 docker-compose-lt.yml
 build_dev.sh
