@@ -73,7 +73,7 @@ RUN --mount=target=/var/cache/apt,type=cache,sharing=locked \
     apt-get upgrade -y && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     nginx supervisor git openssh-client \
-    python3.11 \
+    python3 \
     uwsgi uwsgi-plugin-python3 curl \
     && ln -sf /dev/stdout /var/log/nginx/access.log \
     && ln -sf /dev/stderr /var/log/nginx/error.log \
