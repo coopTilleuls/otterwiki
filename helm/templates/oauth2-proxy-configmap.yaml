@@ -45,4 +45,14 @@ data:
           - claimSource:
               claim: email
               prefix: {{ printf "%s," $p.permissions | quote }}
+    # Flask-Login ignores the proxy headers as soon as a "remember_token"
+    # cookie is present (left by the former in-app OAuth2 login, valid one
+    # year): the user stays anonymous (302 to /-/login, then 403). Expire it
+    # on every response; preserveRequestValue keeps otterwiki's own cookies.
+    injectResponseHeaders:
+      - name: Set-Cookie
+        preserveRequestValue: true
+        values:
+          - secretSource:
+              value: "remember_token=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/"
 {{- end }}
