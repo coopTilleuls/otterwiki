@@ -12,7 +12,7 @@
     "@codemirror/lang-javascript": "^6.0.0",
     "@codemirror/lang-python": "^6.0.0",
     "@codemirror/lang-xml": "^6.0.0",
-    "@codemirror/lang-markdown": "^6.5.2",
+    "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/lang-php": "^6.0.0",
     "@codemirror/lang-sql": "^6.0.0",
     "@codemirror/lang-go": "^6.0.0",
