@@ -29,7 +29,7 @@ dependencies = [
     "regex==2026.11.24",
     "feedgen==1.0.0",
     "lxml==6.1.1",
-    "flask-wtf==1.2.2",
+    "flask-wtf==1.3.0",
 ]
 keywords = ["wiki", "git", "markdown"]
 classifiers = [
