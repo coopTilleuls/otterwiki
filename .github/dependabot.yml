@@ -1,8 +1,8 @@
 version: 2
 updates:
   # Images du chart Helm (redimp/otterwiki, oauth2-proxy) : blocs image.repository/tag de
-  # helm/values*.yaml. PR vers `nonprod` (branche d'essai de l'Application ArgoCD nonprod).
-  # L'image privée rg.fr-par.scw.cloud de values-prod.yaml est ignorée (cf ignore).
+  # helm/values*.yaml. PR vers `nonprod` (branche de l'Application ArgoCD nonprod), à valider
+  # là avant de fusionner `nonprod` dans `main` (prod).
   - package-ecosystem: docker
     directory: /helm
     target-branch: nonprod
@@ -11,60 +11,13 @@ updates:
       day: monday
       timezone: Europe/Paris
     open-pull-requests-limit: 10
-    ignore:
-      # Image maison de values-prod.yaml : registry privé, échec d'authentification sinon.
-      - dependency-name: "infra-mut-cr-scw/otterwiki"
 
-  # Entrées ci-dessous : outillage de l'image maison encore utilisée par la prod (branche main).
-  # À retirer une fois la prod passée sur l'image officielle.
-  # Python dependencies pinned in pyproject.toml ([project].dependencies).
-  - package-ecosystem: pip
-    directory: /
-    schedule:
-      interval: weekly
-      day: monday
-      timezone: Europe/Paris
-    open-pull-requests-limit: 10
-    groups:
-      pip-patch:
-        patterns: ["*"]
-        update-types: ["patch"]
-
-  # CodeMirror bundle sources. The built bundle under otterwiki/static is committed:
-  # a merged update only ships once someone runs `make frontend` and commits the result.
-  - package-ecosystem: npm
-    directory: /frontend
-    schedule:
-      interval: weekly
-      day: monday
-      timezone: Europe/Paris
-    open-pull-requests-limit: 10
-    groups:
-      npm-patch:
-        patterns: ["*"]
-        update-types: ["patch"]
-
-  # Base images: Dockerfile (debian, built by CD) and docker/Dockerfile.slim (alpine, upstream only).
-  - package-ecosystem: docker
-    directories: ["/", "/docker"]
-    schedule:
-      interval: weekly
-      day: monday
-      timezone: Europe/Paris
-    open-pull-requests-limit: 10
-    groups:
-      docker-patch:
-        patterns: ["*"]
-        update-types: ["patch"]
-
+  # Actions de .github/workflows/ci.yml.
   - package-ecosystem: github-actions
     directory: /
+    target-branch: nonprod
     schedule:
       interval: weekly
       day: monday
       timezone: Europe/Paris
     open-pull-requests-limit: 10
-    groups:
-      github-actions-patch:
-        patterns: ["*"]
-        update-types: ["patch"]
