@@ -3,14 +3,8 @@
 # (Google SSO), AUTH_METHOD=PROXY_HEADER.
 # Usage: helm upgrade --install otter-wiki . --values ./values.yaml --values ./values-nonprod.yaml
 image:
-  repository: rg.fr-par.scw.cloud/infra-mut-cr-scw/otterwiki
-  # The deployed tag is set by Argo CD Image Updater (image.tag Helm
-  # parameter on the Argo application, tags nonprod-*), which overrides this
-  # value. Kept as a fallback only: bump it along with the nonprod-* tags.
-  tag: nonprod-1.2.3
-
-imagePullSecrets:
-  - name: regcred
+  repository: redimp/otterwiki
+  tag: "2.28.1"
 
 ingress:
   enabled: false
@@ -25,6 +19,11 @@ route:
 
 oauth2Proxy:
   enabled: true
+  # Own cookie name: a stale/foreign "_oauth2_proxy" cookie (other oauth2-proxy on a
+  # parent domain, older session) is sent first by the browser and fails the
+  # signature check, looping on the Google login.
+  extraArgs:
+    - --cookie-name=_oauth2_proxy_wiki
   # Google OAuth client: add https://wiki.lt-mut-nonprod-scw.les-tilleuls.solutions/oauth2/callback
   # to its authorized redirect URIs
   clientID: 967742788893-08vr9uumr2698jrddg6lajku7r0vhqbe.apps.googleusercontent.com
