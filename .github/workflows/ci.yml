@@ -1,0 +1,57 @@
+name: ci
+
+# Le dépôt ne contient plus que le chart Helm : les deux jobs ci-dessous gardent les noms des
+# checks obligatoires de la protection de `main` ("test", "helm-lint").
+on:
+  pull_request:
+    branches: [main, nonprod]
+  push:
+    branches: [main, nonprod]
+
+permissions:
+  contents: read
+
+jobs:
+  helm-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: helm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.16.1
+
+      - name: helm lint
+        run: |
+          for env in nonprod prod; do
+            helm lint . -f values.yaml -f "values-${env}.yaml"
+          done
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: helm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.16.1
+
+      # Rendu des deux environnements, et vérification que les images rendues existent bien
+      # sur leur registry public (un tag mal saisi ou retiré ferait échouer le pull en prod).
+      - name: helm template + images
+        run: |
+          for env in nonprod prod; do
+            helm template "${env}-otterwiki" . -f values.yaml -f "values-${env}.yaml" > "/tmp/${env}.yaml"
+            for img in $(grep -oP '^\s+image: "?\K[^" ]+' "/tmp/${env}.yaml" | grep -v '^busybox' | sort -u); do
+              echo "${env}: ${img}"
+              docker manifest inspect "${img}" > /dev/null
+            done
+          done
