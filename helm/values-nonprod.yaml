@@ -22,6 +22,11 @@ route:
 
 oauth2Proxy:
   enabled: true
+  # Own cookie name: a stale/foreign "_oauth2_proxy" cookie (other oauth2-proxy on a
+  # parent domain, older session) is sent first by the browser and fails the
+  # signature check, looping on the Google login.
+  extraArgs:
+    - --cookie-name=_oauth2_proxy_wiki
   # Google OAuth client: add https://wiki.lt-mut-nonprod-scw.les-tilleuls.solutions/oauth2/callback
   # to its authorized redirect URIs
   clientID: 967742788893-08vr9uumr2698jrddg6lajku7r0vhqbe.apps.googleusercontent.com
