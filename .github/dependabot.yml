@@ -2,7 +2,7 @@ version: 2
 updates:
   # Images du chart Helm (redimp/otterwiki, oauth2-proxy) : blocs image.repository/tag de
   # helm/values*.yaml. PR vers `nonprod` (branche d'essai de l'Application ArgoCD nonprod).
-  # Les images privées rg.fr-par.scw.cloud de values-prod.yaml (main) ne sont pas suivies ici.
+  # L'image privée rg.fr-par.scw.cloud de values-prod.yaml est ignorée (cf ignore).
   - package-ecosystem: docker
     directory: /helm
     target-branch: nonprod
@@ -11,6 +11,9 @@ updates:
       day: monday
       timezone: Europe/Paris
     open-pull-requests-limit: 10
+    ignore:
+      # Image maison de values-prod.yaml : registry privé, échec d'authentification sinon.
+      - dependency-name: "infra-mut-cr-scw/otterwiki"
 
   # Entrées ci-dessous : outillage de l'image maison encore utilisée par la prod (branche main).
   # À retirer une fois la prod passée sur l'image officielle.
