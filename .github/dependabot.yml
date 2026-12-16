@@ -1,5 +1,19 @@
 version: 2
 updates:
+  # Images du chart Helm (redimp/otterwiki, oauth2-proxy) : blocs image.repository/tag de
+  # helm/values*.yaml. PR vers `nonprod` (branche d'essai de l'Application ArgoCD nonprod).
+  # Les images privées rg.fr-par.scw.cloud de values-prod.yaml (main) ne sont pas suivies ici.
+  - package-ecosystem: docker
+    directory: /helm
+    target-branch: nonprod
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Paris
+    open-pull-requests-limit: 10
+
+  # Entrées ci-dessous : outillage de l'image maison encore utilisée par la prod (branche main).
+  # À retirer une fois la prod passée sur l'image officielle.
   # Python dependencies pinned in pyproject.toml ([project].dependencies).
   - package-ecosystem: pip
     directory: /
