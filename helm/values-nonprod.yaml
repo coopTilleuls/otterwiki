@@ -4,7 +4,7 @@
 # Usage: helm upgrade --install otter-wiki . --values ./values.yaml --values ./values-nonprod.yaml
 image:
   repository: redimp/otterwiki
-  tag: 2.28
+  tag: "2.28.1"
 
 imagePullSecrets:
   - name: regcred

@@ -1,31 +1,4 @@
-venv/
-env*
-build/
-*.pyc
-*.egg-info/
-dist/
-settings.cfg
-*.log*
-otterwiki/__pycache__
-repository
-*.sqlite
-.coverage
-coverage_html
-app-data*
-settings*.cfg
-tmp
-docker-compose.override.yml
-.env
-.flaskenv
-.tox
+# Packaged chart
+*.tgz
 .idea
-otterwiki*.tgz
-# local dev files
-Dockerfile-lt
-docker-compose-lt.yml
-build_dev.sh
-docker/entrypoint-lt.sh
-docker/nginx.conf
-docker/wiki.cert
-docker/wiki.key
-node_modules/
+.vscode
